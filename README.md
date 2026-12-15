@@ -52,7 +52,6 @@ apps/
   StormyLidar/        "Stormy Functions": main head app (au.edu.usc.stormylidar)
   StormyRemote/       AX12 remote-drive and video app (au.edu.usc.stormyremote)
   StormyServices/     "UbtechToggle": turns UBTECH packages on/off (au.edu.usc.stormyservices)
-  StormyDiagnostics/  Early probe of UBTECH's ROS binder service (au.edu.usc.stormydiagnostics)
 prototypes/
   LidarViewer/        First LiDAR viewer (sources only, no Gradle project)
 tools/
@@ -83,9 +82,6 @@ This hides and unhides UBTECH packages on the head **without root**. It runs `pm
 Notes:
 - adbd serves **one connection at a time**, so the toggle only works while the laptop's adb is disconnected.
 - On first run the app needs an adb key the head already trusts. The key is placed in the app's private storage on the robot. **It is never kept in this repo.**
-
-### Stormy Diagnostics (`apps/StormyDiagnostics`)
-An early experiment that binds UBTECH's `IRemoteService` to check the ROS interface. It is kept for reference.
 
 ### Laptop drive script (`tools/stormy_remote.py`)
 ```powershell
