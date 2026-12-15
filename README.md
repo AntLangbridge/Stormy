@@ -71,10 +71,10 @@ This runs on the head and is shown on the launcher as **StormyFunctions**.
 - On-robot mapping to Nav2 format (`map.pgm` + `map.yaml`), served at `http://<head-ip>:8080/`.
 - MJPEG video at `:8081` (`/snapshot`, `/stream`, which require `?code=NNNN`).
 - Keeps the screen on, and can hide or show UBTECH's voice-assistant helper.
-- Holds the waist swivel (the joint UBTECH calls `HeadYaw`) at its current angle when the app starts and on *Enable drive*, so the top half no longer swings when the base turns. *Free swivel* relaxes it (`/joint_power_off`) so it can be turned by hand.
+- Holds the waist swivel (the joint UBTECH calls `HeadYaw`) at its current angle when the app starts and on *Enable drive*, so the top half no longer swings when the base turns. *Free swivel* relaxes it so it can be turned by hand: it publishes `head` on `/cruiser_joint_relax` (std_msgs/String), which sets zero resistance on channels 13 and 14. `ALL` relaxes every joint, and other words are rejected with "can't found command". `/joint_power_off` does not release it.
 
 ### SwivelTest (`apps/SwivelTest`)
-A one-screen test app: *Read angle* reads `HeadYaw` from `/joint_current`, and *Hold at current angle* sends one `/cruiser_joint_control` command to that angle and logs the result.
+A one-screen test app: *Read angle* reads `HeadYaw` from `/joint_current`, *Hold at current angle* sends one `/cruiser_joint_control` command to that angle and logs the result, and Relax A/B/C try release commands. Debug hook: `am start -n au.edu.usc.stormyjointtest/.MainActivity --es relax_list "a,b,c"` publishes each word on `/cruiser_joint_relax`. The base's replies can be read on `/rosout_agg`.
 
 Why the swivel needs this: after boot nothing commands the swivel servo, because UBTECH's head software normally does that over the broken head-to-base link. The servo reports its angle but gives no torque. `/cruiser_joint_control` positions are in **degrees**, even though the message comment says radians.
 

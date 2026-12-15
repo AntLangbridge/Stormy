@@ -18,8 +18,8 @@ import java.util.Map;
  * After boot nothing commands this servo (UBTECH's head normally does it over the broken
  * head-to-base link), so it reports its angle but gives no torque and the top half swings
  * when the base turns. hold() reads the current angle from /joint_current and sends one
- * /cruiser_joint_control command to that same angle (degrees). free() calls the base's
- * /joint_power_off service (std_srvs/Empty), which relaxes the joints again.
+ * /cruiser_joint_control command to that same angle (degrees). free() publishes "head" on
+ * /cruiser_joint_relax, which relaxes it again.
  */
 public class SwivelHold {
     public static final String JOINT = "HeadYaw";
@@ -28,11 +28,13 @@ public class SwivelHold {
     public static final long DURATION_MS = 4000;        // ease-in time for the hold command
     private static final String JC_TYPE = "cruiser_msgs/JointResult";
     private static final String JC_MD5 = "60682833e270feaa2ef1ee50b6380b52";
-    private static final String POWER_OFF_SRV = "/joint_power_off";
-    private static final String EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e";
+    private static final String RELAX_TOPIC = "/cruiser_joint_relax";
+    private static final String RELAX_WORD = "head";
+    private static final String STRING_MD5 = "992ce8a1687cec8c8bd883ec73ca41d1";
 
     private final String master;
     private JointPublisher pub;
+    private RawPublisher relaxPub;
 
     public SwivelHold(String master) { this.master = master; }
 
@@ -71,42 +73,32 @@ public class SwivelHold {
         return target;
     }
 
-    /** Relaxes the joints (calls /joint_power_off). Blocking. */
+    /**
+     * Relaxes the swivel: publishes "head" on /cruiser_joint_relax (std_msgs/String). joint_device_node
+     * then sets zero resistance on channels 13 and 14 (HeadYaw, HeadPitch). "ALL" would relax every
+     * joint; other words are rejected with "can't found command" (found by trial, 2026-12-15).
+     * Blocking.
+     */
     public synchronized void free() throws Exception {
-        RosClient ros = new RosClient(master);
-        URI u = URI.create(ros.lookupService(POWER_OFF_SRV).replace("rosrpc://", "http://"));
-        String host = u.getHost();
-        try {
-            if (java.net.InetAddress.getByName(host).isLoopbackAddress()) host = URI.create(master).getHost();
-        } catch (IOException e) {
-            host = URI.create(master).getHost();
+        if (relaxPub == null) {
+            RawPublisher p = new RawPublisher(master, RELAX_TOPIC, "std_msgs/String", STRING_MD5,
+                    "string data\n", new RawPublisher.Log() {
+                @Override public void log(String s) { MainActivity.L("swivel: " + s); }
+            });
+            p.start();
+            relaxPub = p;
         }
-        Socket s = new Socket();
-        try {
-            s.connect(new InetSocketAddress(host, u.getPort()), 3000);
-            s.setSoTimeout(5000);
-            Map<String, String> hdr = new LinkedHashMap<>();
-            hdr.put("callerid", JointPublisher.CALLER_ID);
-            hdr.put("service", POWER_OFF_SRV);
-            hdr.put("md5sum", EMPTY_MD5);
-            hdr.put("persistent", "0");
-            OutputStream out = s.getOutputStream();
-            out.write(RosClient.encodeHeader(hdr));
-            out.flush();
-            DataInputStream in = new DataInputStream(s.getInputStream());
-            Map<String, String> reply = RosClient.decodeHeader(RosClient.readFrame(in));
-            if (reply.containsKey("error")) throw new IOException("service refused: " + reply.get("error"));
-            out.write(RosClient.le32(0));           // empty request
-            out.flush();
-            int ok = in.read();
-            if (ok != 1) throw new IOException("service call failed (ok=" + ok + ")");
-        } finally {
-            try { s.close(); } catch (IOException ignored) { }
-        }
+        long t0 = System.currentTimeMillis();
+        while (relaxPub.subscriberCount() == 0 && System.currentTimeMillis() - t0 < 6000) Thread.sleep(100);
+        if (relaxPub.subscriberCount() == 0) throw new IOException("joint controller did not connect");
+        byte[] w = RELAX_WORD.getBytes(Charset.forName("UTF-8"));
+        ByteBuffer bb = ByteBuffer.allocate(4 + w.length).order(ByteOrder.LITTLE_ENDIAN);
+        bb.putInt(w.length).put(w);
+        if (relaxPub.publishRaw(bb.array()) == 0) throw new IOException("send failed");
     }
-
     public synchronized void close() {
         if (pub != null) { pub.stop(); pub = null; }
+        if (relaxPub != null) { relaxPub.stop(); relaxPub = null; }
     }
 
     static double parseJoint(byte[] m, String joint) {

@@ -805,7 +805,7 @@ public class MainActivity extends Activity {
         }, "swivel-hold").start();
     }
 
-    /** Relaxes the joints so the top half can be turned by hand. */
+    /** Relaxes the swivel (and head pitch) so the top half can be turned by hand. */
     private void freeSwivel() {
         if (swivel == null || swivelBusy) return;
         swivelBusy = true;

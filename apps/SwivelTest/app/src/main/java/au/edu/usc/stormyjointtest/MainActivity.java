@@ -71,6 +71,19 @@ public class MainActivity extends Activity {
         row.addView(closeButton);
         root.addView(row);
 
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < RELAX_NAMES.length; i++) {
+            final int v = i;
+            Button rb = button(RELAX_NAMES[i]);
+            rb.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View x) { runRelax(v); }
+            });
+            row2.addView(rb);
+            relaxButtons[i] = rb;
+        }
+        root.addView(row2);
+
         scroll = new ScrollView(this);
         logText = new TextView(this);
         logText.setTextSize(16);
@@ -92,6 +105,7 @@ public class MainActivity extends Activity {
         });
         log("Hold the top half, then press \"Hold at current angle\". It sends ONE command: "
                 + JOINT + " to its current angle, speed " + SPEED + ", over " + DURATION_MS + " ms.");
+        handleRelaxList(getIntent());
     }
 
     private Button button(String text) {
@@ -122,6 +136,115 @@ public class MainActivity extends Activity {
                 }
             }
         }, "joint-test").start();
+    }
+
+    // ------------------------------------------------------------ relax candidates
+
+    static final String[] RELAX_NAMES = {"Relax A", "Relax B", "Relax C"};
+    private final Button[] relaxButtons = new Button[RELAX_NAMES.length];
+    private static final String STRING_MD5 = "992ce8a1687cec8c8bd883ec73ca41d1";
+    private static final String BEHAV_MD5 = "1fa06883f2e6627b210d8fd6b7397ec6";
+    private static final String BEHAV_DEF = "Header header\nstring datapacket\nuint32 clientFd\n"
+            + "================================================================================\n"
+            + "MSG: std_msgs/Header\nuint32 seq\ntime stamp\nstring frame_id\n";
+
+    private void runRelax(final int v) {
+        if (busy) return;
+        busy = true;
+        setButtons(false);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try { doRelax(v); } catch (Exception e) { log("ERROR: " + e); }
+                finally {
+                    busy = false;
+                    ui.post(new Runnable() { @Override public void run() { setButtons(true); } });
+                }
+            }
+        }, "joint-relax").start();
+    }
+
+    private static byte[] rosString(String s) {
+        byte[] b = s.getBytes(Charset.forName("UTF-8"));
+        ByteBuffer bb = ByteBuffer.allocate(4 + b.length).order(ByteOrder.LITTLE_ENDIAN);
+        bb.putInt(b.length).put(b);
+        return bb.array();
+    }
+
+    private void doRelax(int v) throws Exception {
+        String topic, type, md5, def;
+        byte[] body;
+        String what;
+        if (v == 0 || v == 1) {
+            String data = v == 0 ? JOINT : "all";
+            topic = "/cruiser_joint_relax"; type = "std_msgs/String"; md5 = STRING_MD5; def = "string data\n";
+            body = rosString(data);
+            what = "/cruiser_joint_relax \"" + data + "\"";
+        } else {
+            String json = "{\"title\":\"request_servo_engery_release\",\"sessionid\":" + (int) (System.currentTimeMillis() % 100000) + "}";
+            topic = "/cruiser/joint"; type = "cruiser_msgs/behaviours"; md5 = BEHAV_MD5; def = BEHAV_DEF;
+            byte[] js = rosString(json);
+            long now = System.currentTimeMillis();
+            ByteBuffer bb = ByteBuffer.allocate(4 + 8 + 4 + js.length + 4).order(ByteOrder.LITTLE_ENDIAN);
+            bb.putInt(0).putInt((int) (now / 1000)).putInt((int) ((now % 1000) * 1000000)).putInt(0);
+            bb.put(js).putInt(0);
+            body = bb.array();
+            what = "/cruiser/joint " + json;
+        }
+        log("Relax " + (char) ('A' + v) + ": " + what);
+        RawPublisher pub = new RawPublisher(MASTER, topic, type, md5, def, new RawPublisher.Log() {
+            @Override public void log(String s) { MainActivity.this.log("  " + s); }
+        });
+        try {
+            int subs = pub.start();
+            log("registered; master lists " + subs + " subscriber(s)");
+            long t0 = System.currentTimeMillis();
+            while (pub.subscriberCount() < subs && System.currentTimeMillis() - t0 < 6000) Thread.sleep(100);
+            if (pub.subscriberCount() == 0) { log("No subscriber connected; nothing sent."); return; }
+            Thread.sleep(300);
+            log("SENT to " + pub.publishRaw(body) + " subscriber(s). Try turning the top half now.");
+            Thread.sleep(1500);
+        } finally {
+            pub.stop();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleRelaxList(intent);
+    }
+
+    /** Debug hook: am start ... --es relax_list "a,b,c" sends each word on /cruiser_joint_relax, 2 s apart. */
+    private void handleRelaxList(android.content.Intent intent) {
+        final String list = intent == null ? null : intent.getStringExtra("relax_list");
+        if (list == null || busy) return;
+        busy = true;
+        setButtons(false);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                RawPublisher pub = new RawPublisher(MASTER, "/cruiser_joint_relax", "std_msgs/String",
+                        STRING_MD5, "string data\n", new RawPublisher.Log() {
+                    @Override public void log(String s) { MainActivity.this.log("  " + s); }
+                });
+                try {
+                    pub.start();
+                    long t0 = System.currentTimeMillis();
+                    while (pub.subscriberCount() == 0 && System.currentTimeMillis() - t0 < 6000) Thread.sleep(100);
+                    Thread.sleep(300);
+                    for (String w : list.split(",")) {
+                        log("relax word \"" + w + "\" sent to " + pub.publishRaw(rosString(w)));
+                        Thread.sleep(2000);
+                    }
+                } catch (Exception e) {
+                    log("ERROR: " + e);
+                } finally {
+                    pub.stop();
+                    busy = false;
+                    ui.post(new Runnable() { @Override public void run() { setButtons(true); } });
+                }
+            }
+        }, "relax-list").start();
     }
 
     private void doHold() throws Exception {
@@ -204,6 +327,7 @@ public class MainActivity extends Activity {
     private void setButtons(boolean on) {
         readButton.setEnabled(on);
         holdButton.setEnabled(on);
+        for (Button b : relaxButtons) if (b != null) b.setEnabled(on);
     }
 
     private void log(final String s) {

@@ -12,8 +12,8 @@ android {
         applicationId = "au.edu.usc.stormylidar"
         minSdk = 22
         targetSdk = 37
-        versionCode = 21
-        versionName = "0.9"
+        versionCode = 22
+        versionName = "0.9.1"
     }
 
     compileOptions {

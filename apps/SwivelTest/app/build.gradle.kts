@@ -12,8 +12,8 @@ android {
         applicationId = "au.edu.usc.stormyjointtest"
         minSdk = 22
         targetSdk = 22   // Android 5.1.1 head
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     compileOptions {
