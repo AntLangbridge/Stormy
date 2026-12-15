@@ -1,0 +1,62 @@
+# ---- Secrets: never commit ----
+# ADB keys (the laptop's key, and the key shipped in the Cruzr SDK, are trusted by Stormy's head)
+adbkey
+adbkey.pub
+*.pk8
+*.x509
+*.der
+*.pem
+*.p12
+# Signing keystores and their passwords
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+# Local credentials / env files
+.env
+*.env
+secrets.*
+
+# ---- UBTECH vendor material: not ours to redistribute ----
+Cruzr SDK*/
+Cruzr SDK*.zip
+cruzr-libs/
+cruzr-sdk-*.jar
+
+# ---- Build outputs and binaries ----
+*.apk
+*.aab
+*.ap_
+*.dex
+build/
+release/
+# Robot firmware images and backups
+*.img
+*.img.zip
+Firmware_Backup_*
+
+# ---- Android Studio / Gradle ----
+local.properties
+.gradle/
+.kotlin/
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+captures/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---- Generated data ----
+maps/
+*.pgm
+recordings/
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
