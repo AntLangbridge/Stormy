@@ -52,6 +52,7 @@ apps/
   StormyLidar/        "Stormy Functions": main head app (au.edu.usc.stormylidar)
   StormyRemote/       AX12 remote-drive and video app (au.edu.usc.stormyremote)
   StormyServices/     "UbtechToggle": turns UBTECH packages on/off (au.edu.usc.stormyservices)
+  SwivelTest/         "SwivelTest": reads and holds the waist swivel (au.edu.usc.stormyjointtest)
 prototypes/
   LidarViewer/        First LiDAR viewer (sources only, no Gradle project)
 tools/
@@ -70,6 +71,12 @@ This runs on the head and is shown on the launcher as **StormyFunctions**.
 - On-robot mapping to Nav2 format (`map.pgm` + `map.yaml`), served at `http://<head-ip>:8080/`.
 - MJPEG video at `:8081` (`/snapshot`, `/stream`, which require `?code=NNNN`).
 - Keeps the screen on, and can hide or show UBTECH's voice-assistant helper.
+- Holds the waist swivel (the joint UBTECH calls `HeadYaw`) at its current angle when the app starts and on *Enable drive*, so the top half no longer swings when the base turns. *Free swivel* relaxes it (`/joint_power_off`) so it can be turned by hand.
+
+### SwivelTest (`apps/SwivelTest`)
+A one-screen test app: *Read angle* reads `HeadYaw` from `/joint_current`, and *Hold at current angle* sends one `/cruiser_joint_control` command to that angle and logs the result.
+
+Why the swivel needs this: after boot nothing commands the swivel servo, because UBTECH's head software normally does that over the broken head-to-base link. The servo reports its angle but gives no torque. `/cruiser_joint_control` positions are in **degrees**, even though the message comment says radians.
 
 ### Stormy Remote (`apps/StormyRemote`)
 This runs on the AX12. It sends `STRMY1` drive packets at 20 Hz and shows the robot's camera feed.

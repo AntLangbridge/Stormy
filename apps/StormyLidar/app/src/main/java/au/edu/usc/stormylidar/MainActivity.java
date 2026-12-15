@@ -619,6 +619,25 @@ public class MainActivity extends Activity {
         remoteStatus.setMaxLines(3);
         controls.addView(remoteStatus);
 
+        controls.addView(text("Waist swivel (held automatically at start and on Enable drive):", 18, Color.rgb(160, 166, 176)));
+        LinearLayout swivelRow = new LinearLayout(this);
+        Button holdSwivel = new Button(this);
+        holdSwivel.setText("Hold swivel");
+        holdSwivel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { holdSwivel("button"); }
+        });
+        swivelRow.addView(holdSwivel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button freeSwivel = new Button(this);
+        freeSwivel.setText("Free swivel");
+        freeSwivel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { freeSwivel(); }
+        });
+        swivelRow.addView(freeSwivel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        controls.addView(swivelRow);
+        swivelStatus = text("Swivel: not held yet.", 16, Color.rgb(255, 200, 80));
+        swivelStatus.setMaxLines(2);
+        controls.addView(swivelStatus);
+
         controls.addView(text("Mapping (Nav2 map, built on the head):", 18, Color.rgb(160, 166, 176)));
         LinearLayout mapRow = new LinearLayout(this);
         mapRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -749,6 +768,61 @@ public class MainActivity extends Activity {
             Log.w(TAG, "map: download server failed", e);
             mapServer = null;
         }
+        swivel = new SwivelHold(masterField.getText().toString().trim());
+        swivelStatus.postDelayed(new Runnable() {
+            @Override public void run() { holdSwivel("app start"); }
+        }, 2000);
+    }
+
+    // ---------------------------------------------------------------- swivel
+
+    private SwivelHold swivel;
+    private TextView swivelStatus;
+    private volatile boolean swivelBusy;
+
+    private void setSwivelStatus(final String s) {
+        L("swivel: " + s);
+        runOnUiThread(new Runnable() { @Override public void run() { swivelStatus.setText("Swivel: " + s); } });
+    }
+
+    /** Holds the waist swivel at its current angle (one command; see SwivelHold). */
+    private void holdSwivel(final String why) {
+        if (swivel == null || swivelBusy) return;
+        swivelBusy = true;
+        setSwivelStatus("holding (" + why + ") ...");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    double a = swivel.hold();
+                    setSwivelStatus(String.format(java.util.Locale.US, "HELD at %.1f° (%s).", a, why));
+                } catch (Exception e) {
+                    setSwivelStatus("hold failed (" + why + "): " + e.getMessage());
+                    Log.w(TAG, "swivel hold failed", e);
+                } finally {
+                    swivelBusy = false;
+                }
+            }
+        }, "swivel-hold").start();
+    }
+
+    /** Relaxes the joints so the top half can be turned by hand. */
+    private void freeSwivel() {
+        if (swivel == null || swivelBusy) return;
+        swivelBusy = true;
+        setSwivelStatus("freeing ...");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    swivel.free();
+                    setSwivelStatus("FREE (turn by hand; Hold swivel or Enable drive holds it again).");
+                } catch (Exception e) {
+                    setSwivelStatus("free failed: " + e.getMessage());
+                    Log.w(TAG, "swivel free failed", e);
+                } finally {
+                    swivelBusy = false;
+                }
+            }
+        }, "swivel-free").start();
     }
 
     private String versionName() {
@@ -955,6 +1029,7 @@ public class MainActivity extends Activity {
                     publisher = p;
                     L("drive: ENABLED as " + p.getCallerApi() + ", master subscribers " + subs);
                     startControlLoop(p, subs.toString());
+                    holdSwivel("drive enabled");
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             joystick.setDriveEnabled(true);
@@ -1354,6 +1429,9 @@ public class MainActivity extends Activity {
         UbtCamera.giveBack("app closed");      // in case it is still ours
         UbtCamera.unbind();
         stopStream();
+        final SwivelHold sw = swivel;   // the servo keeps holding; this only unregisters our publisher
+        swivel = null;
+        if (sw != null) new Thread(new Runnable() { @Override public void run() { sw.close(); } }).start();
         super.onDestroy();
     }
 }
